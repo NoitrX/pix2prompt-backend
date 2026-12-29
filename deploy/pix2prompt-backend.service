@@ -1,0 +1,22 @@
+[Unit]
+Description=Pix2Prompt Go REST API Server
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/var/www/pix2prompt/backend
+EnvironmentFile=/var/www/pix2prompt/backend/.env
+ExecStart=/var/www/pix2prompt/backend/bin/pix2prompt-server
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
