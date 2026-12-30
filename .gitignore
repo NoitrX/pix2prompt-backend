@@ -1,5 +1,6 @@
 .env
 bin/
+tmp/
 *.exe
 storage/uploads/*
 !storage/uploads/.gitkeep

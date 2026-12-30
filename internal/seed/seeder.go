@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -238,31 +239,22 @@ Layout:
 		},
 	}
 
-	for idx, item := range items {
+	if err := seedDefaultCategories(db, items); err != nil {
+		return err
+	}
+
+	if strings.ToLower(strings.TrimSpace(os.Getenv("SEED_SAMPLE_INSPIRATIONS"))) != "true" {
+		return nil
+	}
+
+	for _, item := range items {
 		catSlug := utils.Slugify(item.CategoryName)
 		var cat models.Category
-		err := db.Where("slug = ?", catSlug).First(&cat).Error
-		if err != nil {
-			if err == gorm.ErrRecordNotFound {
-				cat = models.Category{
-					Name:           item.CategoryName,
-					Slug:           catSlug,
-					Description:    item.CategoryDesc,
-					PortalGeometry: item.PortalGeometry,
-					CoordinateCode: item.CoordCode,
-					OrbitIndex:     idx,
-					IsActive:       true,
-				}
-				if createErr := db.Create(&cat).Error; createErr != nil {
-					return fmt.Errorf("seed category %s: %w", item.CategoryName, createErr)
-				}
-			} else {
-				return err
+		if err := db.Where("slug = ?", catSlug).First(&cat).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				continue
 			}
-		}
-
-		if strings.ToLower(strings.TrimSpace(os.Getenv("SEED_SAMPLE_INSPIRATIONS"))) != "true" {
-			continue
+			return fmt.Errorf("find category %s: %w", item.CategoryName, err)
 		}
 
 		insSlug := utils.Slugify(item.Title)
@@ -329,4 +321,34 @@ Layout:
 	}
 
 	return nil
+}
+
+// seedDefaultCategories only fills an empty table. Running it on every startup would
+// restore categories an admin deleted, and break startup when only a slug was changed.
+func seedDefaultCategories(db *gorm.DB, items []seedItem) error {
+	var total int64
+	if err := db.Model(&models.Category{}).Count(&total).Error; err != nil {
+		return fmt.Errorf("count categories: %w", err)
+	}
+	if total > 0 {
+		return nil
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		for idx, item := range items {
+			cat := models.Category{
+				Name:           item.CategoryName,
+				Slug:           utils.Slugify(item.CategoryName),
+				Description:    item.CategoryDesc,
+				PortalGeometry: item.PortalGeometry,
+				CoordinateCode: item.CoordCode,
+				OrbitIndex:     idx,
+				IsActive:       true,
+			}
+			if err := tx.Create(&cat).Error; err != nil {
+				return fmt.Errorf("seed category %s: %w", item.CategoryName, err)
+			}
+		}
+		return nil
+	})
 }
