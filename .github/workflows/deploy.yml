@@ -1,0 +1,46 @@
+name: Deploy Backend
+ 
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+ 
+jobs:
+  cek:
+    name: Cek kode
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+ 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+ 
+      - run: go vet ./...
+ 
+      - run: go build -o /dev/null ./cmd/server
+ 
+  deploy:
+    name: Deploy ke VPS
+    needs: cek
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-pix2prompt-backend
+      cancel-in-progress: false
+    steps:
+      - name: Siapkan kunci SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+ 
+      - name: Jalankan deploy di server
+        run: |
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes \
+            -p "${{ secrets.SSH_PORT }}" \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "${{ github.sha }}"
